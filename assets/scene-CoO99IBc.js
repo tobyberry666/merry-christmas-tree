@@ -4455,32 +4455,47 @@ varying vec3 vSprigPosition;`).replace("#include <clipping_planes_fragment>",`#i
     #include <colorspace_fragment>
   }
 `;function sg(i){const t=An(4817),e=[],n=[],s=[];for(let o=0;o<(i?400:1400);o++){const l=t()*Jc,c=Math.sqrt(t())*30;e.push(Math.cos(l)*c,t()*28,Math.sin(l)*c),n.push(.85+Math.pow(t(),4)*4.3),s.push(t())}const r=new de;r.setAttribute("position",new jt(e,3)),r.setAttribute("seed",new jt(s,1)),r.setAttribute("size",new jt(n,1));const a=new Ac(r,new _e({uniforms:{time:{value:0},pixels:{value:1}},vertexShader:ng,fragmentShader:ig,transparent:!0,depthWrite:!1,toneMapped:!1}));return a.frustumCulled=!1,a}// Injected into the scene bundle by build-aurora.mjs. Gift boxes burst into foil strips when the countdown ends.
-// __confetti(container, points, reduced): points are the boxes' screen positions in CSS pixels.
+// __confetti(container, points, reduced, lines): points are the boxes' screen positions in CSS pixels,
+// lines is the wish shown in gold at the centre of the screen (styles: .xmas-wish in build-aurora.mjs).
 // Strip drawing follows birthday-demo/index.html.
-function __confetti(i,t,e){
+function __confetti(i,t,e,w){
   __confetti.stop&&__confetti.stop();
-  if(e)return;
+  const wish=w&&w.length?document.createElement('div'):null;
+  if(wish){
+    wish.className='xmas-wish';wish.setAttribute('role','status');
+    for(const l of w){const s=document.createElement('span');s.textContent=l;wish.append(s)}
+    document.body.append(wish);
+  }
+  if(e){
+    const h=setTimeout(()=>wish&&wish.classList.add('is-out'),12e3);
+    __confetti.stop=()=>{clearTimeout(h);wish&&wish.remove();__confetti.stop=null};
+    return;
+  }
   const colors=['#fa707d','#ffcc55','#67dcca','#88baff','#d08bf2','#f7bb64'];
   const cv=document.createElement('canvas');
   cv.style.cssText='position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:2';
   i.append(cv);
   const ctx=cv.getContext('2d');
+  const sc=wish&&wish.appendChild(document.createElement('canvas')),sctx=sc&&sc.getContext('2d');
   let W=1,H=1;
   function resize(){
     const r=Math.min(devicePixelRatio||1,2);
     W=i.clientWidth||1;H=i.clientHeight||1;
     cv.width=W*r;cv.height=H*r;ctx.setTransform(r,0,0,r,0,0);
+    if(sc){sc.width=innerWidth*r;sc.height=innerHeight*r;sctx.setTransform(r,0,0,r,0,0)}
   }
   resize();addEventListener('resize',resize);
   const pick=()=>colors[Math.random()*colors.length|0];
-  const pieces=[],flashes=[],RAIN=4.2;
+  // Timeline in seconds: boxes pop in 0-0.7, strips rain from the top 0.6-10 (thinning out after 8),
+  // the wish fades out from 12; the last strips land around 15.
+  const pieces=[],flashes=[],glints=[],RAIN0=.6,RAIN1=10,THIN=8,WISH_OUT=12;
   // Each box pops once, in a short random wave, and throws strips upward.
-  const per=Math.max(4,Math.min(14,Math.round(1100/Math.max(1,t.length))));
+  const per=Math.max(6,Math.min(24,Math.round(Math.min(2000,W*1.5)/Math.max(1,t.length))));
   const pops=t.filter(p=>p.x>-20&&p.x<W+20&&p.y>0&&p.y<H+20).map(p=>({...p,at:Math.random()*.7,done:!1}));
   function strip(x,y,vx,vy,rising){
-    return{x,y,vx,vy,rising,angle:Math.random()*6,spin:3+Math.random()*6,w:3+Math.random()*5,h:8+Math.random()*15,color:pick(),rest:0};
+    return{x,y,vx,vy,rising,angle:Math.random()*6,spin:3+Math.random()*6,w:3+Math.random()*5,h:8+Math.random()*15,color:pick()};
   }
-  let time=0,last=performance.now(),carry=0,frame;
+  let time=0,last=performance.now(),carry=0,gcarry=0,frame;
   // Rising: strong gravity, little drag, so the climb is fast. Falling: weak gravity, strong drag,
   // so strips drift down near terminal speed g/k (about 0.2 screen heights per second).
   // TODO(human): tune g and k for the rise and the fall (the launch speed in tick() uses 2.2*H too).
@@ -4489,6 +4504,14 @@ function __confetti(i,t,e){
     const g=p.rising?2.2*H:.5*H, k=p.rising?.6:2.4;
     p.vy+=g*dt;
     const d=Math.exp(-k*dt);p.vx*=d;p.vy*=d;
+  }
+  // Gold four-point glints scattered over the wish text.
+  function glint(){
+    let l=1/0,tp=1/0,r=-1/0,b=-1/0;
+    for(const s of wish.children){if(s===sc)continue;const q=s.getBoundingClientRect();l=Math.min(l,q.left);tp=Math.min(tp,q.top);r=Math.max(r,q.right);b=Math.max(b,q.bottom)}
+    if(!(r>l))return;
+    const mx=(r-l)*.06,my=(b-tp)*.15;
+    glints.push({x:l-mx+Math.random()*(r-l+2*mx),y:tp-my+Math.random()*(b-tp+2*my),t:0,life:.45+Math.random()*.55,size:5+Math.random()*10});
   }
   function tick(now){
     const dt=Math.min((now-last)/1e3,.05);last=now;time+=dt;
@@ -4500,8 +4523,8 @@ function __confetti(i,t,e){
         pieces.push(strip(b.x+(Math.random()-.5)*14,b.y,(Math.random()-.5)*W*.45,-v*(.8+Math.random()*.25),!0));
       }
     }
-    if(time>.9&&time<.9+RAIN){
-      carry+=dt*Math.min(80,W/10);
+    if(time>RAIN0&&time<RAIN1){
+      carry+=dt*Math.min(150,W/7)*(time<THIN?1:(RAIN1-time)/(RAIN1-THIN));
       while(carry>=1){pieces.push(strip(Math.random()*W,-20,(Math.random()-.5)*40,60+Math.random()*90,!1));carry--}
     }
     ctx.clearRect(0,0,W,H);
@@ -4523,10 +4546,25 @@ function __confetti(i,t,e){
       ctx.fillRect(-p.w/2,0,p.w*.35,p.h);ctx.restore();
     }
     for(let n=pieces.length-1;n>=0;n--)if(pieces[n].y>H+30)pieces.splice(n,1);
-    if(time>.9+RAIN&&!pieces.length&&!flashes.length){__confetti.stop();return}
+    if(sc){
+      if(time>.5&&time<WISH_OUT){gcarry+=dt*28;while(gcarry>=1){glint();gcarry--}}
+      if(time>=WISH_OUT&&!wish.classList.contains('is-out'))wish.classList.add('is-out');
+      sctx.clearRect(0,0,innerWidth,innerHeight);
+      sctx.fillStyle='#fff6d2';sctx.shadowColor='#ffc85a';sctx.shadowBlur=12;
+      for(let n=glints.length-1;n>=0;n--){
+        const g=glints[n];g.t+=dt;
+        if(g.t>g.life){glints.splice(n,1);continue}
+        const a=Math.sin(Math.PI*g.t/g.life),s=g.size*a;
+        sctx.globalAlpha=a;sctx.beginPath();
+        sctx.moveTo(g.x,g.y-s);sctx.quadraticCurveTo(g.x,g.y,g.x+s*.7,g.y);sctx.quadraticCurveTo(g.x,g.y,g.x,g.y+s);
+        sctx.quadraticCurveTo(g.x,g.y,g.x-s*.7,g.y);sctx.quadraticCurveTo(g.x,g.y,g.x,g.y-s);sctx.fill();
+      }
+      sctx.globalAlpha=1;
+    }
+    if(time>RAIN1&&time>WISH_OUT+1.8&&!pieces.length&&!flashes.length){__confetti.stop();return}
     frame=requestAnimationFrame(tick);
   }
   frame=requestAnimationFrame(tick);
-  __confetti.stop=()=>{cancelAnimationFrame(frame);removeEventListener('resize',resize);cv.remove();__confetti.stop=null};
+  __confetti.stop=()=>{cancelAnimationFrame(frame);removeEventListener('resize',resize);cv.remove();wish&&wish.remove();__confetti.stop=null};
 }
-function ag(i,t){const{lite:e,config:n,hand:s,audio:r,onStatus:a}=t,o=window.matchMedia("(prefers-reduced-motion: reduce)").matches;let l=n.spin!==!1;const c=new fx({alpha:!1,antialias:e,powerPreference:"high-performance",preserveDrawingBuffer:!1});c.autoClear=!1,c.toneMapping=Za,c.toneMappingExposure=1.12,c.domElement.setAttribute("role","img"),c.domElement.setAttribute("aria-label","极光与星雪中的三维圣诞树，拖动旋转，滚动缩放"),i.append(c.domElement);const h=new cr;h.fog=new lo("#142b3b",37,72);const u=new Ve(40,1,.3,150);let d=!1;const f=new px(u,c.domElement);f.enablePan=!1,f.enableDamping=!o,f.dampingFactor=.085,f.minDistance=8,f.maxDistance=45,f.minPolarAngle=.55,f.maxPolarAngle=Math.PI*.55,f.target.set(0,.74,0);const x=Ox(e),g=Kx(e,n),m=Qx(o,c);g.root.add(m.root);const p=sg(e),E=eg();h.add(g.root,p,E.group),h.add(new vf("#b0e2f4","#323b36",1.23));const M=new Xr("#a0dfff",1.92);M.position.set(-8,6,-6);const T=new Xr("#ffe1a6",1.9);T.position.set(6,5,9);const R=new Xr("#69cba3",.77);R.position.set(-6,3,7),h.add(M,T,R);const A=new or(c),C=new wx,L=A.fromScene(C,.032);h.environment=L.texture,h.environmentIntensity=.39,C.dispose(),A.dispose();const b=new tg(x,h,u),v=e?null:new Ux(c),P=e?null:new Fi(new it(1,1),.31,.49,.59),I=e?null:new Nx;v&&(v.addPass(b),v.addPass(P),v.addPass(I));let N="tree",z=0,k=null,V=0,J=0,G=0,Z=0,$=1,st=1,Tt="",Lt=!1;const At={x:0,y:0,active:!1,pinch:!1};let Bt=null;const q=c.domElement;function j(y){const X=q.getBoundingClientRect();!X.width||!X.height||(At.x=(y.clientX-X.left)/X.width*2-1,At.y=1-(y.clientY-X.top)/X.height*2,At.active=y.clientX>=X.left&&y.clientX<=X.right&&y.clientY>=X.top&&y.clientY<=X.bottom)}const ht=y=>{if(!(y.button!==0||Bt!==null)){if(Bt=y.pointerId,j(y),y.pointerType==="touch"&&m.tap(u,At.x,At.y)){At.active=!1;return}At.pinch=!0}},_t=y=>{y.pointerId===Bt&&(Bt=null,At.pinch=!1,(y.pointerType==="touch"||y.type==="pointercancel")&&(At.active=!1))},vt=()=>{At.active=!1},Pt=()=>{Bt=null,At.active=!1,At.pinch=!1};q.addEventListener("pointermove",j),q.addEventListener("pointerleave",vt),q.addEventListener("pointerdown",ht),window.addEventListener("pointerup",_t),window.addEventListener("pointercancel",_t),window.addEventListener("blur",Pt);function Kt(){const y=i.clientWidth,X=i.clientHeight;if(!y||!X)return;const et=y<760,ot=y/X;st=yn.clamp(ot*.81,.43,1),$=Math.min(e?1:1.45,window.devicePixelRatio||1),c.setPixelRatio($),c.setSize(y,X,!1),v&&(v.setPixelRatio($),v.setSize(y,X)),x.resize(y,X),u.aspect=ot,h.fog.near=et?45:37,d||(u.position.set(0,3.45,et?Math.min(44,Math.max(40,19.7/ot)):29.5),u.lookAt(f.target),d=!0),u.setViewOffset(y,X,et?0:-y*.083,et?X*.095:-X*.005,y,X),u.updateProjectionMatrix(),f.update()}const Ut=new ResizeObserver(Kt);Ut.observe(i),Kt();function tt(y){if(Lt)return;z=requestAnimationFrame(tt);const X=k===null?1/60:Math.min(.14,Math.max(0,(y-k)/1e3));k=y,V+=X,f.update();const et=s.current,ot=et.present&&!At.pinch?{x:et.x*2-1,y:1-et.y*2,active:et.gesture!=="fist",pinch:et.gesture==="pinch",hand:!0}:At,at=et.present&&(et.gesture==="pinch"||et.gesture==="open"),bt=At.pinch||at;J=$r(J,bt?1:0,bt?7.6:5.9,X),bt&&J>.999&&(J=1),!bt&&J<7e-4&&(J=0),G=$r(G,N==="float"?1:0,2.8,X),Z=$r(Z,r.current,6,X),g.frame({time:V,dt:X,spread:J,burstWidth:st,floating:G,audio:Z,pixels:$,spin:l}),p.material.uniforms.time.value=V,p.material.uniforms.pixels.value=$,x.uniforms.time.value=V,E.ringMaterial.opacity=.18+Math.sin(V*.8)*.045;const ft=m.frame(u,ot,V,X,g.root.rotation.y),Mt=bt?"burst":ft?"hover":"idle";Mt!==Tt&&(Tt=Mt,a(Mt),q.style.cursor=bt?"grabbing":ft?"pointer":"grab"),v?v.render(X):(b.renderToScreen=!0,b.render(c,null,null))}const __cel=()=>{const __b=g.boxes,__p=[],__v=new D,__w=i.clientWidth,__h=i.clientHeight;if(__b.boxes.parent.visible){__b.boxes.updateWorldMatrix(!0,!1);for(let k=0;k<__b.mesh.count;k++){__v.copy(__b.homes[k].home),__b.boxes.localToWorld(__v);if(__v.z<-1.5)continue;__v.project(u),__p.push({x:(__v.x+1)/2*__w,y:(1-__v.y)/2*__h})}}if(!__p.length)for(let k=0;k<12;k++)__p.push({x:__w*(.3+.4*k/11),y:__h*.85});__confetti(i,__p,o)};addEventListener("xmas:celebrate",__cel);return z=requestAnimationFrame(tt),{celebrate:__cel,config:g.update,photos:m.update,setMode(y){N=y},setSpin(y){l=y!==!1},dispose(){Lt=!0,removeEventListener("xmas:celebrate",__cel),__confetti.stop&&__confetti.stop(),cancelAnimationFrame(z),Ut.disconnect(),f.dispose(),q.removeEventListener("pointermove",j),q.removeEventListener("pointerleave",vt),q.removeEventListener("pointerdown",ht),window.removeEventListener("pointerup",_t),window.removeEventListener("pointercancel",_t),window.removeEventListener("blur",Pt),m.dispose(),x.dispose(),L.dispose(),h.traverse(y=>{var X,et,ot,at;(X=y.geometry)==null||X.dispose(),(ot=(et=y.material)==null?void 0:et.map)==null||ot.dispose(),(at=y.material)==null||at.dispose()}),P==null||P.dispose(),I==null||I.dispose(),v==null||v.dispose(),c.dispose(),q.remove()}}}export{ag as createWorld};
+function ag(i,t){const{lite:e,config:n,hand:s,audio:r,onStatus:a}=t,o=window.matchMedia("(prefers-reduced-motion: reduce)").matches;let l=n.spin!==!1;const c=new fx({alpha:!1,antialias:e,powerPreference:"high-performance",preserveDrawingBuffer:!1});c.autoClear=!1,c.toneMapping=Za,c.toneMappingExposure=1.12,c.domElement.setAttribute("role","img"),c.domElement.setAttribute("aria-label","极光与星雪中的三维圣诞树，拖动旋转，滚动缩放"),i.append(c.domElement);const h=new cr;h.fog=new lo("#142b3b",37,72);const u=new Ve(40,1,.3,150);let d=!1;const f=new px(u,c.domElement);f.enablePan=!1,f.enableDamping=!o,f.dampingFactor=.085,f.minDistance=8,f.maxDistance=45,f.minPolarAngle=.55,f.maxPolarAngle=Math.PI*.55,f.target.set(0,.74,0);const x=Ox(e),g=Kx(e,n),m=Qx(o,c);g.root.add(m.root);const p=sg(e),E=eg();h.add(g.root,p,E.group),h.add(new vf("#b0e2f4","#323b36",1.23));const M=new Xr("#a0dfff",1.92);M.position.set(-8,6,-6);const T=new Xr("#ffe1a6",1.9);T.position.set(6,5,9);const R=new Xr("#69cba3",.77);R.position.set(-6,3,7),h.add(M,T,R);const A=new or(c),C=new wx,L=A.fromScene(C,.032);h.environment=L.texture,h.environmentIntensity=.39,C.dispose(),A.dispose();const b=new tg(x,h,u),v=e?null:new Ux(c),P=e?null:new Fi(new it(1,1),.31,.49,.59),I=e?null:new Nx;v&&(v.addPass(b),v.addPass(P),v.addPass(I));let N="tree",z=0,k=null,V=0,J=0,G=0,Z=0,$=1,st=1,Tt="",Lt=!1;const At={x:0,y:0,active:!1,pinch:!1};let Bt=null;const q=c.domElement;function j(y){const X=q.getBoundingClientRect();!X.width||!X.height||(At.x=(y.clientX-X.left)/X.width*2-1,At.y=1-(y.clientY-X.top)/X.height*2,At.active=y.clientX>=X.left&&y.clientX<=X.right&&y.clientY>=X.top&&y.clientY<=X.bottom)}const ht=y=>{if(!(y.button!==0||Bt!==null)){if(Bt=y.pointerId,j(y),y.pointerType==="touch"&&m.tap(u,At.x,At.y)){At.active=!1;return}At.pinch=!0}},_t=y=>{y.pointerId===Bt&&(Bt=null,At.pinch=!1,(y.pointerType==="touch"||y.type==="pointercancel")&&(At.active=!1))},vt=()=>{At.active=!1},Pt=()=>{Bt=null,At.active=!1,At.pinch=!1};q.addEventListener("pointermove",j),q.addEventListener("pointerleave",vt),q.addEventListener("pointerdown",ht),window.addEventListener("pointerup",_t),window.addEventListener("pointercancel",_t),window.addEventListener("blur",Pt);function Kt(){const y=i.clientWidth,X=i.clientHeight;if(!y||!X)return;const et=y<760,ot=y/X;st=yn.clamp(ot*.81,.43,1),$=Math.min(e?1:1.45,window.devicePixelRatio||1),c.setPixelRatio($),c.setSize(y,X,!1),v&&(v.setPixelRatio($),v.setSize(y,X)),x.resize(y,X),u.aspect=ot,h.fog.near=et?45:37,d||(u.position.set(0,3.45,et?Math.min(44,Math.max(40,19.7/ot)):29.5),u.lookAt(f.target),d=!0),u.setViewOffset(y,X,et?0:-y*.083,et?X*.095:-X*.005,y,X),u.updateProjectionMatrix(),f.update()}const Ut=new ResizeObserver(Kt);Ut.observe(i),Kt();function tt(y){if(Lt)return;z=requestAnimationFrame(tt);const X=k===null?1/60:Math.min(.14,Math.max(0,(y-k)/1e3));k=y,V+=X,f.update();const et=s.current,ot=et.present&&!At.pinch?{x:et.x*2-1,y:1-et.y*2,active:et.gesture!=="fist",pinch:et.gesture==="pinch",hand:!0}:At,at=et.present&&(et.gesture==="pinch"||et.gesture==="open"),bt=At.pinch||at;J=$r(J,bt?1:0,bt?7.6:5.9,X),bt&&J>.999&&(J=1),!bt&&J<7e-4&&(J=0),G=$r(G,N==="float"?1:0,2.8,X),Z=$r(Z,r.current,6,X),g.frame({time:V,dt:X,spread:J,burstWidth:st,floating:G,audio:Z,pixels:$,spin:l}),p.material.uniforms.time.value=V,p.material.uniforms.pixels.value=$,x.uniforms.time.value=V,E.ringMaterial.opacity=.18+Math.sin(V*.8)*.045;const ft=m.frame(u,ot,V,X,g.root.rotation.y),Mt=bt?"burst":ft?"hover":"idle";Mt!==Tt&&(Tt=Mt,a(Mt),q.style.cursor=bt?"grabbing":ft?"pointer":"grab"),v?v.render(X):(b.renderToScreen=!0,b.render(c,null,null))}const __cel=__e=>{const __b=g.boxes,__p=[],__v=new D,__w=i.clientWidth,__h=i.clientHeight;if(__b.boxes.parent.visible){__b.boxes.updateWorldMatrix(!0,!1);for(let k=0;k<__b.mesh.count;k++){__v.copy(__b.homes[k].home),__b.boxes.localToWorld(__v);if(__v.z<-1.5)continue;__v.project(u),__p.push({x:(__v.x+1)/2*__w,y:(1-__v.y)/2*__h})}}if(!__p.length)for(let k=0;k<12;k++)__p.push({x:__w*(.3+.4*k/11),y:__h*.85});__confetti(i,__p,o,__e&&__e.detail)};addEventListener("xmas:celebrate",__cel);return z=requestAnimationFrame(tt),{celebrate:__cel,config:g.update,photos:m.update,setMode(y){N=y},setSpin(y){l=y!==!1},dispose(){Lt=!0,removeEventListener("xmas:celebrate",__cel),__confetti.stop&&__confetti.stop(),cancelAnimationFrame(z),Ut.disconnect(),f.dispose(),q.removeEventListener("pointermove",j),q.removeEventListener("pointerleave",vt),q.removeEventListener("pointerdown",ht),window.removeEventListener("pointerup",_t),window.removeEventListener("pointercancel",_t),window.removeEventListener("blur",Pt),m.dispose(),x.dispose(),L.dispose(),h.traverse(y=>{var X,et,ot,at;(X=y.geometry)==null||X.dispose(),(ot=(et=y.material)==null?void 0:et.map)==null||ot.dispose(),(at=y.material)==null||at.dispose()}),P==null||P.dispose(),I==null||I.dispose(),v==null||v.dispose(),c.dispose(),q.remove()}}}export{ag as createWorld};
