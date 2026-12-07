@@ -2,3 +2,4 @@
 
 /* Recipient view: blessing top-left, then only the album, gestures and the scene. */
 .app[data-gift="true"] .hero-actions,.app[data-gift="true"] .dock>button:first-child{display:none}.app[data-gift="true"] .hero,.app[data-gift="true"] .gift-badge:not(.is-error){display:none}.app[data-gift="true"] .brand>span{font:500 15px/1.6 "Songti SC","Noto Serif CJK SC","SimSun",Georgia,serif;letter-spacing:.06em;white-space:normal;max-width:min(520px,62vw)}.hero h1.is-custom{white-space:normal;overflow-wrap:anywhere}.app[data-gift="true"] .hero:has(h1.is-custom){display:block}.app[data-gift="true"] .hero-wish{display:none}
+.app[data-countdown="true"] .hero{display:block}.app[data-countdown="true"] .hero-actions{display:flex}.app[data-countdown="true"] .hero-actions .name-button{display:none}
